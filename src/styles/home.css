@@ -880,9 +880,12 @@
   color: var(--text-secondary);
 }
 
+/* 可排序时悬停仍用系统手型指针：短按才是主操作(筛选),长按 300ms 才进入拖动。
+   不用 `cursor: grab`——Windows 上的 Chromium 用自带位图绘制 grab/grabbing,
+   在部分系统指针设置下会变成无描边的纯白手掌，浅色背景上完全看不见。 */
 .home-group-tabs[data-reorderable="true"] [data-sort-item],
 .home-region-chips[data-reorderable="true"] [data-sort-item] {
-  cursor: grab;
+  cursor: pointer;
   user-select: none;
 }
 
@@ -895,7 +898,10 @@
 
 html.home-filter-sorting,
 html.home-filter-sorting * {
-  cursor: grabbing !important;
+  /* 拖动中用自绘的白底深色描边拳头，深浅背景都可见；不支持 SVG 光标时回退到系统 grabbing。 */
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M8 9.5V8.5a1.5 1.5 0 0 1 3 0V8a1.5 1.5 0 0 1 3 0v.5a1.5 1.5 0 0 1 3 0V10a1.5 1.5 0 0 1 3 0v4.5c0 3.6-2.6 6.5-6 6.5h-1.6c-1.8 0-3.4-.9-4.4-2.4L5.3 15.4a1.5 1.5 0 0 1 2.5-1.7L8 14Z' fill='white' stroke='%23111' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M11 9v2.5M14 9v2.5M17 10.5v1.5' fill='none' stroke='%23111' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") 12 12,
+    grabbing !important;
   user-select: none !important;
 }
 
