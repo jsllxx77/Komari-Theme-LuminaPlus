@@ -183,23 +183,57 @@ export class MetricApiUnavailableError extends Error {
   }
 }
 
-function normalizeRpcLatestStatus(
+// 合法 map 的键是节点 uuid,不可能叫这些名字;命中即说明后端在外面多包了一层。
+const LATEST_STATUS_WRAPPER_KEYS = ["records", "nodes", "data", "items", "status"] as const;
+
+/**
+ * latest-status 的 payload 结构与请求的 uuid 对不上。
+ * 调用方(wsStore)捕获后应累加 failureStreak 并保留上一份数据,而不是把所有节点判成离线。
+ */
+export class LatestStatusPayloadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LatestStatusPayloadError";
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function unwrapLatestStatusContainer(payload: unknown): unknown {
+  if (!isPlainRecord(payload)) return payload;
+  for (const key of LATEST_STATUS_WRAPPER_KEYS) {
+    const nested = payload[key];
+    if (isPlainRecord(nested)) return nested;
+  }
+  return payload;
+}
+
+/**
+ * 把 common:getNodesLatestStatus 的返回值收敛成 uuid → status。
+ *
+ * 后端可能直接返回 map,也可能多包一层(records/nodes/data/items/status),两种都接受。
+ * 但如果一个请求的 uuid 都没命中,说明结构又变了 —— 此时必须抛错:以前这种 payload 会被
+ * 原样当成 map,于是每个 uuid 都取不到记录、被 resolveOnline 判成离线,全站节点同时"离线"
+ * 且因为这次算成功,failureStreak 被清零,面板上不会有任何告警。
+ */
+export function normalizeRpcLatestStatus(
   payload: unknown,
+  requestedUuids: readonly string[] = [],
 ): Record<string, unknown> {
-  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-    const maybeRecords = (payload as Record<string, unknown>).records;
-    const wrapped = z.record(z.string(), z.unknown()).safeParse(maybeRecords);
-    if (wrapped.success) {
-      return wrapped.data;
-    }
+  const map = unwrapLatestStatusContainer(payload);
+  if (!isPlainRecord(map)) {
+    throw new LatestStatusPayloadError(
+      `latest status payload is not a uuid map: ${Array.isArray(map) ? "array" : typeof map}`,
+    );
   }
-
-  const direct = z.record(z.string(), z.unknown()).safeParse(payload);
-  if (direct.success) {
-    return direct.data;
+  if (requestedUuids.length > 0 && !requestedUuids.some((uuid) => uuid in map)) {
+    throw new LatestStatusPayloadError(
+      `latest status payload matched none of ${requestedUuids.length} requested nodes`,
+    );
   }
-
-  return {};
+  return map;
 }
 
 function getRecordsMaxCount(hours: number, recordsPerHour: number) {
@@ -874,7 +908,9 @@ export async function getNodesLatestStatus(
     z.unknown(),
     options,
   );
-  return normalizeRpcLatestStatus(payload);
+  // 传入请求的 uuid:结构对不上时这里会抛错,让 wsStore 走失败分支(保留旧数据 + 告警),
+  // 而不是把每台机器都判成离线。
+  return normalizeRpcLatestStatus(payload, uuids);
 }
 
 export async function getNodes(options?: ApiCallOptions): Promise<NodeInfo[]> {

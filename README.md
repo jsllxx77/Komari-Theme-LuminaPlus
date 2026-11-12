@@ -1,5 +1,13 @@
 # Komari-Theme-LuminaPlus
 
+> **本仓库是 [jsllxx77](https://github.com/jsllxx77) 的增强 fork**，上游为 [shanyang242/Komari-Theme-LuminaPlus](https://github.com/shanyang242/Komari-Theme-LuminaPlus)。
+>
+> - 版本形如 `1.3.7-jsllxx.N`：`-jsllxx.N` 是本 fork 的构建号，与上游 `1.3.x` 并行编号，两边不会互相顶掉。
+> - 保留上游全部功能；本 fork 的改动记录在 [Releases](https://github.com/jsllxx77/Komari-Theme-LuminaPlus/releases)。
+> - `short` 仍为 `LuminaPlus`：可以原地覆盖安装上游版本，主题设置不会丢。
+
+下面这段是上游作者的原话，保留下来说明这个主题的来由与设计取向。
+
 一直以来，比较支持这样一个观点：**如果有比较特殊的需求，并且自己具备相关能力，最好可以进行二次开发** 原因主要有几点：
 1. 需考虑大方向设计维护。毕竟公用产品，但每个兄弟的审美、习惯和需求都有所不同，“众口难调”，自己喜欢的才是最好的。
 2. 能力、精力有限。 我是后端开发，前端也仅是通过Vibe Coding完成。如果兄弟具备前端开发能力，最好是再开发。
@@ -7,6 +15,15 @@
 产品最初的价值和目标，是希望兄弟们用得、看得、体验舒服。所以，无论是建议、功能优化、交互逻辑、设计思路，还是发现 Bug，都非常欢迎积极、开放地提交 Issue。
 
 基于 [komari-theme-Lumina](https://github.com/stqfdyr/komari-theme-Lumina) 的增强分支。感谢原作者 [stqfdyr](https://github.com/stqfdyr) 开源 Lumina 主题。
+
+## 安装
+
+1. 到 [Releases](https://github.com/jsllxx77/Komari-Theme-LuminaPlus/releases) 下载最新的 `Komari-Theme-LuminaPlus-v*.zip`（**不要解压**）。
+2. 登录 Komari 后台 → 主题 → 导入/上传该 zip。主题会被解压到 `./data/theme/LuminaPlus/`。
+3. 在主题列表里启用 `LuminaPlus`，再进入「主题管理」按需配置。
+4. 升级时重复以上步骤覆盖安装即可：主题设置保存在后端，不随主题包丢失。
+
+需要自定义背景视频、或想自己构建主题包，见下文「视频背景」与「自行构建主题」。
 
 ## 效果预览
 
@@ -206,10 +223,10 @@ npm run dev -- --host 0.0.0.0
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=shanyang242%2FKomari-Theme-LuminaPlus&type=timeline&legend=bottom-right">
+<a href="https://www.star-history.com/?repos=jsllxx77%2FKomari-Theme-LuminaPlus&type=timeline&legend=bottom-right">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=shanyang242/Komari-Theme-LuminaPlus&type=timeline&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=shanyang242/Komari-Theme-LuminaPlus&type=timeline&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=shanyang242/Komari-Theme-LuminaPlus&type=timeline&legend=bottom-right" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jsllxx77/Komari-Theme-LuminaPlus&type=timeline&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=jsllxx77/Komari-Theme-LuminaPlus&type=timeline&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=jsllxx77/Komari-Theme-LuminaPlus&type=timeline&legend=bottom-right" />
  </picture>
 </a>

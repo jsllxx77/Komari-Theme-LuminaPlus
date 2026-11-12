@@ -777,6 +777,9 @@ async function performNodeInfoSync() {
 
 async function refreshLatestStatus() {
   if (refreshInFlight || state.order.length === 0) return;
+  // 后台标签页不轮询。定时器本身仍会触发,所以这一层是真正的闸门(handleVisibilityChange
+  // 恢复可见时会主动补一次)。
+  if (isDocumentHidden()) return;
   if (scrollActive) {
     refreshDeferredWhileScrolling = true;
     return;
@@ -832,6 +835,12 @@ const BOOTSTRAP_MAX_BACKOFF_TICKS = 15;
 let bootstrapBackoffTicks = 0;
 let bootstrapSkipTicks = 0;
 
+// 标签页在后台(或窗口最小化)时,面板根本看不见,2s 一次的轮询只是在持续消耗访客的流量和
+// 电量。所以后台一律跳过 tick,切回前台时由 visibilitychange 立即补一次。
+function isDocumentHidden(): boolean {
+  return typeof document !== "undefined" && document.hidden === true;
+}
+
 async function bootstrap() {
   try {
     await syncNodeInfo();
@@ -861,6 +870,7 @@ function ensureStarted() {
   void bootstrap();
   // 实时指标与节点信息使用独立轮询节奏。
   liveStatusTimer = window.setInterval(() => {
+    if (isDocumentHidden()) return;
     if (!hydrated) {
       if (bootstrapSkipTicks > 0) {
         bootstrapSkipTicks -= 1;
@@ -872,8 +882,22 @@ function ensureStarted() {
     void refreshLatestStatus();
   }, LIVE_STATUS_REFRESH_INTERVAL_MS);
   nodeInfoTimer = window.setInterval(() => {
+    if (isDocumentHidden()) return;
     void syncNodeInfo().catch(() => {});
   }, NODE_INFO_REFRESH_INTERVAL_MS);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+}
+
+// 切回前台时立刻补一次,而不是让用户等下一个 2s tick(切走很久时这份数据可能已经过期几分钟)。
+function handleVisibilityChange() {
+  if (!started || isDocumentHidden()) return;
+  if (!hydrated) {
+    // 首次同步还没完成:交给下一次 tick 走 bootstrap,这样 bootstrapSkipTicks 的退避仍然生效,
+    // 用户来回切标签页也不会绕过退避去猛打一个不可用的后端。
+    return;
+  }
+  void refreshLatestStatus();
+  void syncNodeInfo().catch(() => {});
 }
 
 export function retainStore() {
@@ -922,6 +946,7 @@ function stopStore() {
     window.removeEventListener("scroll", markScrollActivity);
     scrollTrackingStarted = false;
   }
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
   scrollActive = false;
   refreshDeferredWhileScrolling = false;
   hydrated = false;

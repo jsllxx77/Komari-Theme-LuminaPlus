@@ -57,6 +57,11 @@ export async function withTimeoutSignal<T>(
   }
 }
 
+// 这些状态码的定义就是"没有 body",重建 Response 时必须传 null,否则构造会抛错。
+const NULL_BODY_STATUS = new Set([204, 205, 304]);
+// body 已经解码过,这两个头继续挂在新 Response 上会让下游误判(以为还是压缩/原长)。
+const DROPPED_BODY_HEADERS = ["content-encoding", "content-length"];
+
 export async function fetchWithTimeout(
   input: RequestInfo | URL,
   init: RequestInit | undefined,
@@ -69,8 +74,27 @@ export async function fetchWithTimeout(
     init?.signal !== undefined ? init.signal : requestSignal;
   const { signal, cleanup } = createTimeoutSignal([upstream, effectiveRequestSignal], ms);
   try {
-    return await fetch(input, { ...init, signal });
-  } finally {
+    const response = await fetch(input, { ...init, signal });
+    // status 0 只出现在 opaque(no-cors)响应上,Response 构造器不接受这种状态码;
+    // 这类响应的 body 本来就读不到,原样交回即可。
+    if (response.status < 200) {
+      cleanup();
+      return response;
+    }
+    // fetch() 在收到响应头时就 settle,body 仍可能永久挂住(半开连接、发完头就不再发数据的
+    // 代理)。若在这里就把超时清掉,调用方的 resp.json() 会永远不 settle,它的 in-flight
+    // 标志(例如 wsStore 的 refreshInFlight)再也无法复位 —— 实时数据会静默停更。
+    // 因此把整个 body 读取留在同一个超时域里:超时与上游 abort 在读取期间依然能打断它。
+    const body = await response.arrayBuffer();
     cleanup();
+    const headers = new Headers(response.headers);
+    for (const name of DROPPED_BODY_HEADERS) headers.delete(name);
+    return new Response(
+      NULL_BODY_STATUS.has(response.status) || body.byteLength === 0 ? null : body,
+      { status: response.status, statusText: response.statusText, headers },
+    );
+  } catch (error) {
+    cleanup();
+    throw error;
   }
 }

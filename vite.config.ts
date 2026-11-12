@@ -30,9 +30,10 @@ export default defineConfig({
           if (normalized.includes("/node_modules/@tanstack/react-query/")) {
             return "query";
           }
-          if (/\/node_modules\/(?:uplot|uplot-react)\//.test(normalized)) {
-            return "charts";
-          }
+          // 不要给 uplot 单独分块。手动分块会让它在 react 块里被静态 import(react 块因此
+          // 反向依赖 charts 块),于是 <link rel="modulepreload"> 把图表库塞进首屏关键路径;
+          // 而首页的柱状图是 CanvasStrip 手绘的,只有实例详情页和流量图才用 uplot。
+          // 交给打包器处理:它会把 uplot 内联进那两个懒加载块,或生成只被它们引用的共享块。
           if (normalized.includes("/node_modules/zod/")) {
             return "validation";
           }
