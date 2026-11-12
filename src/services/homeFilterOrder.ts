@@ -1,5 +1,5 @@
+import { saveSettingsPatch } from "@/services/themeSettingsWrite";
 import type { ThemeSettings } from "@/types/komari";
-import { getPublic, saveThemeSettings } from "@/services/api";
 import {
   mergeHomeOptionOrder,
   normalizeHomeGroupOrder,
@@ -36,12 +36,13 @@ export async function persistHomeFilterOrder(
   theme: string,
   change: HomeFilterOrderChange,
 ): Promise<string[]> {
-  // 保存接口接收整份设置；先取服务端最新值，避免覆盖其他页面刚保存的配置。
-  const latest = await getPublic();
-  if (latest.theme !== theme) {
-    throw new Error("站点主题已切换，请刷新页面后重试。");
-  }
-  const settings = buildHomeFilterOrderSettings(latest.theme_settings, change);
-  await saveThemeSettings(theme, settings);
-  return settings[change.field] ?? [];
+  // 只提交这一个键:schema 里的 writeVia="home-drag" 保证设置页不会带着它保存,
+  // 而 saveSettingsPatch 会先取服务端最新值再合并,避免覆盖其他页面刚保存的配置。
+  let nextOrder: string[] = [];
+  await saveSettingsPatch(theme, (latest) => {
+    const settings = buildHomeFilterOrderSettings(latest, change);
+    nextOrder = settings[change.field] ?? [];
+    return { [change.field]: nextOrder };
+  });
+  return nextOrder;
 }

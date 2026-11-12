@@ -38,8 +38,10 @@ import {
   getAdminClients,
   getAdminPingTasks,
   getNodes,
-  saveThemeSettings,
 } from "@/services/api";
+import { saveSettingsPatch } from "@/services/themeSettingsWrite";
+import { pickManagedSettings } from "@/settings/schema";
+import { managedSettingsSignature } from "@/settings/signature";
 import type { AdminClient, PingTask, ThemeSettings } from "@/types/komari";
 import {
   DEFAULT_BACKGROUND_VIDEO_URL,
@@ -64,7 +66,6 @@ import {
   type CostPremiumEntry,
 } from "@/utils/cost";
 import { normalizeNodeIdentityList } from "@/utils/nodeIdentity";
-import { normalizeTrafficResetDays } from "@/utils/trafficReset";
 import {
   HOMEPAGE_MULTI_PING_TASK_COUNT,
   normalizeHomepageMultiPingNodeTaskIds,
@@ -279,70 +280,11 @@ function applyAvailableClientAssignments(
   return next;
 }
 
-// 本页托管设置的键清单唯一来源:草稿类型(ThemeDraft)、seed(draftFromSettings)与内容签名
-// 都从它派生。新增一项设置只需在这里加一行,再到 JSX 里接 patch()。
-// 刻意不标注返回类型:让推断给出全字段必填的具体类型,ThemeDraft 才能安全地 Omit/扩展。
+// 表单管理的键由 SETTINGS_SPEC 派生(排除 writeVia="home-drag" 的两个拖拽键),不再手抄清单:
+// 之前漏抄的 showPingChart / enableAdminButton 因此变成了"看不见、也存不进去"的幽灵设置。
+// 新增一项设置:在 schema 里加一条(这里自动纳入),再到 JSX 里接 patch()。
 function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
-  return {
-    defaultAppearance: settings.defaultAppearance,
-    desktopNodeViewMode: settings.desktopNodeViewMode,
-    mobileNodeViewMode: settings.mobileNodeViewMode,
-    hideAdminEntryWhenLoggedOut: settings.hideAdminEntryWhenLoggedOut,
-    homepagePingBindings: settings.homepagePingBindings,
-    enableHomepageMultiPing: settings.enableHomepageMultiPing,
-    homepageMultiPingTaskIds: settings.homepageMultiPingTaskIds,
-    homepageMultiPingNodeTaskIds: settings.homepageMultiPingNodeTaskIds,
-    fakePingForUnbound: settings.fakePingForUnbound,
-    enableHomeHeaderAutoHide: settings.enableHomeHeaderAutoHide,
-    homeHeaderVisibleSeconds: settings.homeHeaderVisibleSeconds,
-    showHomeOverview: settings.showHomeOverview,
-    showGroupTabs: settings.showGroupTabs,
-    showRegionBar: settings.showRegionBar,
-    showCardGroup: settings.showCardGroup,
-    enableHomeSort: settings.enableHomeSort,
-    homeSortField: settings.homeSortField,
-    homeSortDirection: settings.homeSortDirection,
-    showCostsToGuests: settings.showCostsToGuests,
-    showCostSummary: settings.showCostSummary,
-    showCostSummaryFloatingButton: settings.showCostSummaryFloatingButton,
-    showOverviewRatings: settings.showOverviewRatings,
-    showTrafficRating: settings.showTrafficRating,
-    showBandwidthRating: settings.showBandwidthRating,
-    showAssetRating: settings.showAssetRating,
-    trafficRatingLabels: settings.trafficRatingLabels,
-    bandwidthRatingLabels: settings.bandwidthRatingLabels,
-    assetRatingLabels: settings.assetRatingLabels,
-    compactShowTrafficTotal: settings.compactShowTrafficTotal,
-    compactShowBilling: settings.compactShowBilling,
-    compactShowUptime: settings.compactShowUptime,
-    showConnections: settings.showConnections,
-    showTodayTrafficPopover: settings.showTodayTrafficPopover,
-    trafficResetDays: normalizeTrafficResetDays(settings.trafficResetDays),
-    hiddenNodes: settings.hiddenNodes,
-    costIgnoredNodes: settings.costIgnoredNodes,
-    // 按键排序:costPremiums 的键序随编辑历史漂移(删掉再加回同一键会排到最后),而 dirty /
-    // reseed 判断都走 JSON.stringify 签名——不排序会把"内容相同、键序不同"误判成有未保存改动。
-    costPremiums: Object.fromEntries(
-      Object.keys(settings.costPremiums)
-        .sort()
-        .map((uuid) => [uuid, settings.costPremiums[uuid]]),
-    ),
-    costRateApiUrl: settings.costRateApiUrl,
-    enableBackgroundImage: settings.enableBackgroundImage,
-    backgroundMediaType: settings.backgroundMediaType,
-    backgroundImage: settings.backgroundImage,
-    backgroundImageMobile: settings.backgroundImageMobile,
-    backgroundVideo: settings.backgroundVideo,
-    backgroundVideoDark: settings.backgroundVideoDark,
-    backgroundAlignment: settings.backgroundAlignment,
-    surfaceOpacity: settings.surfaceOpacity,
-    enableAmbientEffect: settings.enableAmbientEffect,
-    ambientEffect: settings.ambientEffect,
-  };
-}
-
-function managedSettingsSignature(settings: ThemeSettings & Record<string, unknown>) {
-  return JSON.stringify(pickManagedThemeSettings(normalizeThemeSettings(settings)));
+  return pickManagedSettings(settings);
 }
 
 type ManagedThemeSettings = ReturnType<typeof pickManagedThemeSettings>;
@@ -895,7 +837,7 @@ export function ThemeManage() {
   );
   // 按内容判断服务端设置是否真的变化，避免同内容 refetch 重置草稿。
   const sourceSignature = useMemo(
-    () => JSON.stringify(pickManagedThemeSettings(sourceThemeSettings)),
+    () => managedSettingsSignature(sourceThemeSettings),
     [sourceThemeSettings],
   );
   const lastSeededSignatureRef = useRef<string | null>(null);
@@ -1120,8 +1062,8 @@ export function ThemeManage() {
     sourceThemeSettings.backgroundVideoDark,
   ]);
 
-  // 只比较本页实际管理的设置。enableAdminButton/showPingChart 这类隐藏设置会通过
-  // baseSettings 在保存时保留,但不该让表单永远显示为 dirty。
+  // 只比较本页实际管理的设置(schema 里排除了 homeGroupOrder/homeRegionOrder 两个拖拽键,
+  // 它们由首页写入,不该参与设置页的脏值判断)。
   const draftSignature = useMemo(
     () => managedSettingsSignature(draftThemeSettings as ThemeSettings & Record<string, unknown>),
     [draftThemeSettings],
@@ -1191,12 +1133,13 @@ export function ThemeManage() {
     setError(null);
     setMessage(null);
     try {
-      const nextSettings: ThemeSettings & Record<string, unknown> = {
-        ...(config.theme_settings ?? {}),
+      // 只提交本页管理的键(schema 派生),基值由 saveSettingsPatch 现取:不再拿几分钟前的
+      // config 快照当 base,避免把期间首页拖拽排序、卡片配色盘的改动整份盖回去。
+      // homepagePingTask 是已移除的旧字段,传 undefined 表示从存储里清掉它。
+      await saveSettingsPatch(config.theme, {
         ...draftThemeSettings,
-      };
-      delete nextSettings.homepagePingTask;
-      await saveThemeSettings(config.theme, nextSettings);
+        homepagePingTask: undefined,
+      });
       await queryClient.invalidateQueries({ queryKey: ["public"] });
       if (editVersionRef.current === submittedEditVersion) {
         setMessage("主题设置已保存");
@@ -1760,6 +1703,13 @@ export function ThemeManage() {
             onPatch={patch}
           />
           <ToggleRow
+            field="enableAdminButton"
+            title="显示管理入口（总开关）"
+            desc="旧版的全局开关：关闭时任何情况下都不显示后台入口，下面的「未登录时隐藏」也覆盖不了它。"
+            checked={draft.enableAdminButton}
+            onPatch={patch}
+          />
+          <ToggleRow
             field="hideAdminEntryWhenLoggedOut"
             title="未登录时隐藏后台入口"
             desc="仅隐藏访客看到的“后台登录”；/admin 仍可直接访问，登录后自动显示“管理”。"
@@ -2131,6 +2081,13 @@ export function ThemeManage() {
         }
       >
         <div className="flex flex-col gap-4">
+          <ToggleRow
+            field="showPingChart"
+            title="实例详情页显示 Ping 图表"
+            desc="关闭后详情页只保留负载图表；首页卡片的延迟柱不受影响。"
+            checked={draft.showPingChart}
+            onPatch={patch}
+          />
           <div
             className={clsx(
               "surface-inset px-4 py-4",

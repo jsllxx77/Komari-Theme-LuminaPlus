@@ -71,6 +71,11 @@ interface SettingSpec<V> {
    * 第二个参数是整份原始设置,只有需要跨键推导的项(排序方向取决于排序字段)才会用到。
    */
   coerce: (value: unknown, raw: Record<string, unknown>) => V;
+  /**
+   * 谁负责写这个键。省略 = 主题管理页表单。
+   * "home-drag" = 首页拖拽排序写入:表单不渲染它,保存时也不覆盖,否则一次保存就把拖拽结果盖掉。
+   */
+  writeVia?: "home-drag";
 }
 
 // ---------------------------------------------------------------------------
@@ -193,8 +198,16 @@ export const SETTINGS_SPEC = {
   showGroupTabs: { default: true, coerce: enabledUnlessFalse },
   showRegionBar: { default: true, coerce: enabledUnlessFalse },
   showCardGroup: { default: true, coerce: enabledUnlessFalse },
-  homeGroupOrder: { default: [] as string[], coerce: normalizeHomeGroupOrder },
-  homeRegionOrder: { default: [] as string[], coerce: normalizeHomeRegionOrder },
+  homeGroupOrder: {
+    default: [] as string[],
+    coerce: normalizeHomeGroupOrder,
+    writeVia: "home-drag",
+  },
+  homeRegionOrder: {
+    default: [] as string[],
+    coerce: normalizeHomeRegionOrder,
+    writeVia: "home-drag",
+  },
   enableHomeSort: { default: true, coerce: enabledUnlessFalse },
   homeSortField: { default: "default" as HomeSortField, coerce: resolveHomeSortField },
   homeSortDirection: {
@@ -271,4 +284,36 @@ export function resolveSettings(raw: unknown): ResolvedThemeSettings {
     resolved[key] = spec.coerce(source[key], source);
   }
   return resolved as ResolvedThemeSettings;
+}
+
+// ---------------------------------------------------------------------------
+// 设置页表单管理的键
+//
+// 由首页拖拽写入的两个顺序键必须排除在外:表单一旦带它们保存,就会把首页刚拖好的顺序盖掉。
+// 之前的实现靠"手抄一份 48 个键的清单"做到这点,漏抄的键(showPingChart / enableAdminButton)
+// 于是变成了既看不见、也存不进去的幽灵设置。
+// ---------------------------------------------------------------------------
+
+/** 由首页拖拽排序写入、不由设置页表单维护的键。 */
+export const HOME_WRITTEN_SETTINGS = ["homeGroupOrder", "homeRegionOrder"] as const;
+
+export type ManagedSettingKey = Exclude<
+  keyof ResolvedThemeSettings,
+  (typeof HOME_WRITTEN_SETTINGS)[number]
+>;
+
+const HOME_WRITTEN = new Set<string>(HOME_WRITTEN_SETTINGS);
+
+export const MANAGED_SETTING_KEYS = (
+  Object.keys(SETTINGS_SPEC) as Array<keyof ResolvedThemeSettings>
+).filter((key): key is ManagedSettingKey => !HOME_WRITTEN.has(key));
+
+/** 表单要读写的子集:脏值签名与草稿都基于它。 */
+export function pickManagedSettings(
+  settings: ResolvedThemeSettings,
+): Pick<ResolvedThemeSettings, ManagedSettingKey> {
+  // 用 Record 中转:直接写 picked[key] 时 key 是联合类型,TS 要求写入值同时满足所有键的类型。
+  const picked: Record<string, unknown> = {};
+  for (const key of MANAGED_SETTING_KEYS) picked[key] = settings[key];
+  return picked as Pick<ResolvedThemeSettings, ManagedSettingKey>;
 }

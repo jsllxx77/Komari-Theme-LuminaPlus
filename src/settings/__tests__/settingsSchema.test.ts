@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
+  HOME_WRITTEN_SETTINGS,
+  MANAGED_SETTING_KEYS,
   SETTINGS_SPEC,
+  pickManagedSettings,
   resolveSettings,
   type ResolvedThemeSettings,
 } from "@/settings/schema";
@@ -125,6 +128,42 @@ describe("设置规格表", () => {
   describe("逐键收敛结果(有意改动时用 -u 更新快照)", () => {
     it.each(SETTINGS_CASES)("%s", (_name, raw) => {
       expect(normalize(raw)).toMatchSnapshot();
+    });
+  });
+
+  describe("设置页管理的键", () => {
+    it("排除由首页拖拽写入的两个顺序键", () => {
+      expect(MANAGED_SETTING_KEYS).not.toContain("homeGroupOrder");
+      expect(MANAGED_SETTING_KEYS).not.toContain("homeRegionOrder");
+      expect(MANAGED_SETTING_KEYS).toHaveLength(Object.keys(SETTINGS_SPEC).length - 2);
+    });
+
+    it("把曾经的幽灵键纳入管理范围", () => {
+      // 之前它们既不在 pickManaged 里、也没有表单控件:存了 false 的站点既看不到开关,
+      // 也改不回来(showPingChart=false 会让实例页 Ping 图永久消失)。
+      expect(MANAGED_SETTING_KEYS).toEqual(
+        expect.arrayContaining(["showPingChart", "enableAdminButton"]),
+      );
+    });
+
+    it("writeVia 标注与 HOME_WRITTEN_SETTINGS 保持一致", () => {
+      const annotated = Object.entries(SETTINGS_SPEC)
+        .filter(([, spec]) => (spec as { writeVia?: string }).writeVia === "home-drag")
+        .map(([key]) => key)
+        .sort();
+
+      expect(annotated).toEqual([...HOME_WRITTEN_SETTINGS].sort());
+    });
+
+    it("pickManagedSettings 覆盖且只覆盖表单键", () => {
+      const picked = pickManagedSettings(DEFAULT_THEME_SETTINGS);
+
+      expect(Object.keys(picked).sort()).toEqual([...MANAGED_SETTING_KEYS].sort());
+      expect(picked).not.toHaveProperty("homeGroupOrder");
+      expect(picked).not.toHaveProperty("homeRegionOrder");
+      // 默认值可以直接当表单初值用。
+      expect(picked.showPingChart).toBe(true);
+      expect(picked.enableAdminButton).toBe(true);
     });
   });
 });

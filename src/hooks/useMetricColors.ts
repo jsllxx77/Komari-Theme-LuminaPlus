@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQueryClient } from "@tanstack/react-query";
 import { clearCssColorCache } from "@/components/node/CanvasStrip";
 import { usePublicConfig } from "@/hooks/usePublicConfig";
-import { saveThemeSettings } from "@/services/api";
-import type { PublicConfig } from "@/types/komari";
+import { saveSettingsPatch } from "@/services/themeSettingsWrite";
 
 // 指标色和暗色深度保存到 theme_settings，并通过 CSS 变量全局应用。
 
@@ -248,18 +247,15 @@ export function useMetricColorsEditor() {
       let savedAny = false;
       try {
         for (;;) {
-          // 合并最新 public 缓存，保留同期保存的其他主题设置。
-          const latest = queryClient.getQueryData<PublicConfig>(["public"]) ?? config;
-          const nextSettings: Record<string, unknown> = { ...(latest.theme_settings ?? {}) };
-          if (Object.keys(current.colors).length > 0) nextSettings[SETTINGS_KEY] = current.colors;
-          else delete nextSettings[SETTINGS_KEY];
-          if (current.darkDepth !== DEFAULT_DARK_DEPTH) {
-            nextSettings[DARK_DEPTH_SETTINGS_KEY] = current.darkDepth;
-          } else {
-            delete nextSettings[DARK_DEPTH_SETTINGS_KEY];
-          }
+          // 只提交配色相关的两个键。基值由 saveSettingsPatch 现取,不再用查询缓存里的旧快照,
+          // 否则会把这期间首页拖拽排序改掉的分组/地区顺序整份盖回去。
+          const hasColors = Object.keys(current.colors).length > 0;
+          const hasDepth = current.darkDepth !== DEFAULT_DARK_DEPTH;
           try {
-            await saveThemeSettings(latest.theme, nextSettings);
+            await saveSettingsPatch(config.theme, {
+              [SETTINGS_KEY]: hasColors ? current.colors : undefined,
+              [DARK_DEPTH_SETTINGS_KEY]: hasDepth ? current.darkDepth : undefined,
+            });
             lastOk = true;
             savedAny = true;
             serverPaletteRef.current = current;
