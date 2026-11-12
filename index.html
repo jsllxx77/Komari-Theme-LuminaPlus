@@ -19,8 +19,13 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Komari-Theme-LuminaPlus" />
     <meta name="twitter:description" content="A Komari monitor theme." />
-    <title>Komari-Theme-LuminaPlus</title>
-    <meta name="description" content="A Komari monitor theme." />
+    <!-- 下面的 title 与 description 是 Komari 后端做服务端替换时的模板(web/public/public.go):
+         它按这两个占位字符串把站点名与站点描述写进 HTML。改掉占位符,替换会静默失效,链接
+         预览与不执行 JS 的爬虫就只能看到主题名。运行时的 useSiteMetadata 仍会把
+         og:*/twitter:* 补成真实站点信息。注意:不要在注释里复写这两个占位字符串,
+         后端是全文替换,会把注释一起改掉。 -->
+    <title>Komari Monitor</title>
+    <meta name="description" content="A simple server monitor tool." />
     <script>
       (() => {
         const appearances = new Set(["system", "light", "dark"]);

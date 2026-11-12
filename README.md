@@ -221,6 +221,24 @@ npm run dev -- --host 0.0.0.0
 
 打开开发地址并追加 `?mock=1`。该模式只在 Vite 开发环境启用，会提供正常、高负载、临期、离线、多地区与多币种节点；生产构建不会包含这份测试数据。去掉查询参数即可恢复真实接口。
 
+## 同步上游
+
+本仓库与上游并行维护，本地改动只做加法，合并时保持 `git merge` 干净：
+
+```bash
+# 只需执行一次
+git remote add upstream https://github.com/shanyang242/Komari-Theme-LuminaPlus.git
+
+git fetch upstream
+git merge --no-edit upstream/main
+npm ci && npm run lint && npm run typecheck && npm test   # 约 10 秒
+```
+
+合并后注意两件事：
+
+- 如果 `package.json` / `komari-theme.json` 的版本号被上游顶成 `1.3.x`，改回 `1.3.x-jsllxx.N` 线（`npm run release` 会先做这个一致性检查后才会打包）。
+- 上游的 release notes 在 `.github/release-notes/` 下，按 tag 命名；本仓库新增的版本也遵循同样规则，否则 CI 会在"Resolve release notes"步骤失败。
+
 ## Star History
 
 <a href="https://www.star-history.com/?repos=jsllxx77%2FKomari-Theme-LuminaPlus&type=timeline&legend=bottom-right">
