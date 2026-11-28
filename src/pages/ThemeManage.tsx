@@ -43,9 +43,8 @@ import {
   getAdminClients,
   getAdminPingTasks,
   getNodes,
-  getPublic,
-  saveThemeSettings,
 } from "@/services/api";
+import { saveSettingsPatch } from "@/services/themeSettingsWrite";
 import { pickManagedSettings } from "@/settings/schema";
 import { stableStringify } from "@/settings/signature";
 import type { AdminClient, PingTask, PublicConfig, ThemeSettings } from "@/types/komari";
@@ -340,6 +339,23 @@ export function mergeManagedThemeSettingsDiff(
     delete next.homepagePingTask;
   }
   return next;
+}
+
+/**
+ * 把 mergeManagedThemeSettingsDiff 的结果换成 saveSettingsPatch 用的补丁。
+ * saveSettingsPatch 的语义是 `{ ...最新, ...补丁 }`:合并结果里删掉、但最新配置里还在的键
+ * (如已移除的旧字段 homepagePingTask)必须显式标成 undefined,否则会被原样保留下来。
+ */
+export function buildManagedThemeSettingsPatch(
+  latestSettings: Record<string, unknown>,
+  baselineManaged: Record<string, unknown>,
+  draftManaged: Record<string, unknown>,
+): Record<string, unknown> {
+  const patch = mergeManagedThemeSettingsDiff(latestSettings, baselineManaged, draftManaged);
+  for (const key of Object.keys(latestSettings)) {
+    if (!(key in patch)) patch[key] = undefined;
+  }
+  return patch;
 }
 
 /** 判断远端 public 配置刷新时是否应回灌草稿及基线：已初始化且有未保存编辑时保持原基线。 */
@@ -1458,22 +1474,18 @@ export function ThemeManage() {
     setError(null);
     setMessage(null);
     try {
-      // 保存前先拉取远端最新配置，并基于草稿最后一次初始化/回灌时的基线计算差异，
-      // 仅覆盖本页实际修改过的托管字段，避免后台刷新后覆盖其他页签刚写入的最新字段。
-      const latestPublic =
-        (await getPublic().catch(() => null)) ??
-        queryClient.getQueryData<PublicConfig>(["public"]) ??
-        current.config;
-      const nextSettings = mergeManagedThemeSettingsDiff(
-        latestPublic.theme_settings,
-        current.seededManagedSettings,
-        current.draftManagedSettings,
+      // 读最新 → 只合并本页相对基线改过的托管键 → 写回,与首页拖拽、配色盘共用 saveSettingsPatch。
+      // 拉取最新配置失败或站点主题已切换时直接报错、不写入:不再退回本地缓存当 base,
+      // 那份缓存可能早于首页拖拽 / 配色盘的保存,整份写回会把它们盖掉。
+      const nextSettings = await saveSettingsPatch(current.config.theme, (latest) =>
+        buildManagedThemeSettingsPatch(
+          latest,
+          current.seededManagedSettings,
+          current.draftManagedSettings,
+        ),
       );
-      await saveThemeSettings(latestPublic.theme || current.config.theme, nextSettings);
       queryClient.setQueryData<PublicConfig>(["public"], (prev) =>
-        prev
-          ? { ...prev, theme_settings: nextSettings }
-          : { ...latestPublic, theme_settings: nextSettings },
+        prev ? { ...prev, theme_settings: nextSettings } : prev,
       );
       const savedResolved = normalizeThemeSettings(nextSettings);
       if (editVersionRef.current === submittedEditVersion) {
