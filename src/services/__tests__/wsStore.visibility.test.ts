@@ -92,7 +92,29 @@ describe("wsStore 的后台轮询闸门", () => {
     visibilityListeners[0]?.();
     await vi.advanceTimersByTimeAsync(0);
 
-    // 不等下一个 2s tick:切回前台就补一次(同时补一次节点信息)。
+    // 不等下一个 2s tick:切回前台就补一次实时状态。
+    expect(api.getNodesLatestStatus.mock.calls.length).toBe(before + 1);
+    // 隐藏期间没错过 30s 的节点信息同步,就不额外补节点信息(上游 v1.3.8 的 dirty 标记语义)。
+    expect(api.getNodes.mock.calls.length).toBe(1);
+
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+  });
+
+  it("resyncs node info on return only if a sync was skipped while hidden", async () => {
+    const release = await startStore();
+    const before = api.getNodesLatestStatus.mock.calls.length;
+
+    hidden = true;
+    // 越过一个 30s 节点信息周期:这次同步被闸门跳过并记为 dirty。
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(api.getNodesLatestStatus.mock.calls.length).toBe(before);
+    expect(api.getNodes.mock.calls.length).toBe(1);
+
+    hidden = false;
+    visibilityListeners[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+
     expect(api.getNodesLatestStatus.mock.calls.length).toBe(before + 1);
     expect(api.getNodes.mock.calls.length).toBe(2);
 

@@ -20,9 +20,20 @@ const MAX_URL_LENGTH = 2048;
 
 // 移除可能逃出 CSS url("…") 上下文的字符；空格需由 URL 自身编码。
 const UNSAFE_URL_CHARS = new RegExp("[\\x00-\\x1f\\x7f\"'`()<>\\\\\\s]", "g");
+const EXPLICIT_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 function sanitizeUrlPart(part: string): string {
-  return part.replace(UNSAFE_URL_CHARS, "").slice(0, MAX_URL_LENGTH);
+  const cleaned = part.replace(UNSAFE_URL_CHARS, "").slice(0, MAX_URL_LENGTH);
+  if (!cleaned || cleaned.startsWith("//")) return "";
+  if (EXPLICIT_SCHEME_RE.test(cleaned)) {
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    } catch {
+      return "";
+    }
+  }
+  return cleaned;
 }
 
 /** 规范化 `lightUrl|darkUrl`，清理两段 URL 并折叠相同值。 */
@@ -33,6 +44,12 @@ export function normalizeBackgroundUrl(value: unknown): string {
   const dark = parts[1] ?? "";
   if (dark && dark !== light) return `${light}|${dark}`;
   return light;
+}
+
+/** 编辑态校验每一段，避免安全归一化静默删除协议或截断输入。空段允许留空。 */
+export function isBackgroundUrlValid(value: string): boolean {
+  const parts = value.split("|").map((part) => part.trim());
+  return parts.length <= 2 && parts.every((part) => !part || sanitizeUrlPart(part) === part);
 }
 
 /** 规范化单个视频 URL，拒绝非 HTTP(S) 与非站内路径。 */
@@ -156,6 +173,7 @@ const BACKGROUND_CACHE_KEY = "komaritheme:bg";
 
 interface BackgroundSettingsInput {
   enableBackgroundImage: boolean;
+  enableMapBackground?: boolean;
   backgroundMediaType: "image" | "video";
   backgroundImage: string;
   backgroundImageMobile: string;
@@ -168,6 +186,7 @@ interface BackgroundSettingsInput {
 /** 可直接写入 CSS 的首帧背景缓存。 */
 interface BackgroundCache {
   v: 2;
+  mapBackground?: boolean;
   desktopVideo: boolean;
   size: string;
   position: string;
@@ -185,20 +204,25 @@ function toCssUrl(url: string): string {
 
 export function buildBackgroundCache(settings: BackgroundSettingsInput): BackgroundCache | null {
   // 视频 URL 不进入首帧缓存；只记录视频模式，以便加载阶段隐藏桌面回退图。
-  if (!settings.enableBackgroundImage) return null;
-  const lightDesktop = resolveBackgroundUrl(settings.backgroundImage, "light");
-  const darkDesktop = resolveBackgroundUrl(settings.backgroundImage, "dark");
-  const lightMobile = resolveBackgroundUrl(settings.backgroundImageMobile, "light") || lightDesktop;
-  const darkMobile = resolveBackgroundUrl(settings.backgroundImageMobile, "dark") || darkDesktop;
+  const mapBackground = settings.enableMapBackground === true;
+  if (!settings.enableBackgroundImage && !mapBackground) return null;
+  const desktopImage = settings.enableBackgroundImage ? settings.backgroundImage : "";
+  const mobileImage = settings.enableBackgroundImage ? settings.backgroundImageMobile : "";
+  const lightDesktop = resolveBackgroundUrl(desktopImage, "light");
+  const darkDesktop = resolveBackgroundUrl(desktopImage, "dark");
+  const lightMobile = resolveBackgroundUrl(mobileImage, "light") || lightDesktop;
+  const darkMobile = resolveBackgroundUrl(mobileImage, "dark") || darkDesktop;
   const hasVideo =
+    settings.enableBackgroundImage &&
     settings.backgroundMediaType === "video" &&
     Boolean(settings.backgroundVideo || settings.backgroundVideoDark);
-  if (!lightDesktop && !darkDesktop && !lightMobile && !darkMobile && !hasVideo) return null;
+  if (!lightDesktop && !darkDesktop && !lightMobile && !darkMobile && !hasVideo && !mapBackground) return null;
 
   const { size, position } = parseBackgroundAlignment(settings.backgroundAlignment);
   const scrimPct = computeBackgroundScrim(settings.surfaceOpacity);
   return {
     v: 2,
+    mapBackground,
     desktopVideo: hasVideo,
     size,
     position,
@@ -240,21 +264,21 @@ export function applyBackgroundCache(
   }
   const dark = appearance === "dark";
   const desktop = dark ? cache.darkDesktop : cache.lightDesktop;
-  const mobile = (dark ? cache.darkMobile : cache.lightMobile) || desktop;
+  const mobile = dark ? cache.darkMobile : cache.lightMobile;
   const videoState = options.videoState ?? "inactive";
   const suppressDesktopImage =
     !options.isMobile && (videoState === "loading" || videoState === "playing");
   const renderedDesktop = suppressDesktopImage ? "none" : desktop;
   const selectedImage = options.isMobile ? mobile : renderedDesktop;
   const videoIsPlaying = !options.isMobile && videoState === "playing";
-  const active = videoIsPlaying || selectedImage !== "none";
+  const active = videoIsPlaying || selectedImage !== "none" || (!options.isMobile && cache.mapBackground);
   root.style.setProperty("--bg-image-desktop", renderedDesktop);
   root.style.setProperty("--bg-image-mobile", mobile);
   root.style.setProperty("--bg-size", cache.size);
   root.style.setProperty("--bg-position", cache.position);
   if (active) {
     root.style.setProperty("--surface-alpha", cache.alpha);
-    if (cache.scrim) root.style.setProperty("--bg-scrim", cache.scrim);
+    if (cache.scrim && (videoIsPlaying || selectedImage !== "none")) root.style.setProperty("--bg-scrim", cache.scrim);
     else root.style.removeProperty("--bg-scrim");
   } else {
     root.style.removeProperty("--surface-alpha");

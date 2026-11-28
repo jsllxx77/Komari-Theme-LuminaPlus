@@ -5,6 +5,7 @@ import {
   computeBackgroundScrim,
   DEFAULT_BACKGROUND_ALIGNMENT,
   DEFAULT_SURFACE_OPACITY,
+  isBackgroundUrlValid,
   normalizeBackgroundAlignment,
   normalizeBackgroundUrl,
   normalizeBackgroundVideoUrl,
@@ -45,6 +46,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("background image draft validation", () => {
+  it.each(["", " /light.webp | /dark.webp ", "|/dark.webp", "https://example.com/a%20b.webp"])(
+    "accepts a supported background draft: %s",
+    (value) => expect(isBackgroundUrlValid(value)).toBe(true),
+  );
+
+  it.each(["//cdn.example.com/bg.webp", "data:image/png;base64,AAAA", "/light.webp|javascript:alert(1)", "/a b.webp", "/a|/b|/c"])(
+    "flags any input that would be silently dropped or changed: %s",
+    (value) => expect(isBackgroundUrlValid(value)).toBe(false),
+  );
+});
+
 describe("normalizeBackgroundUrl", () => {
   it("trims and keeps a single url", () => {
     expect(normalizeBackgroundUrl("  https://x/a.webp  ")).toBe("https://x/a.webp");
@@ -75,6 +88,17 @@ describe("normalizeBackgroundUrl", () => {
     expect(normalizeBackgroundUrl('/a.webp")body{x')).toBe("/a.webpbody{x");
     expect(normalizeBackgroundUrl("/a b.webp")).toBe("/ab.webp");
     expect(normalizeBackgroundUrl("/a(b).webp")).toBe("/ab.webp");
+  });
+
+  it("rejects dangerous URI schemes while keeping http(s) and relative paths", () => {
+    expect(normalizeBackgroundUrl("javascript:alert(1)")).toBe("");
+    expect(normalizeBackgroundUrl("java\nscript:alert(1)")).toBe("");
+    expect(normalizeBackgroundUrl("data:image/svg+xml,<svg/>")).toBe("");
+    expect(normalizeBackgroundUrl("vbscript:msgbox(1)")).toBe("");
+    expect(normalizeBackgroundUrl("//evil.example/bg.png")).toBe("");
+    expect(normalizeBackgroundUrl("javascript:alert(1)|https://ok.example/dark.webp")).toBe(
+      "|https://ok.example/dark.webp",
+    );
   });
 });
 

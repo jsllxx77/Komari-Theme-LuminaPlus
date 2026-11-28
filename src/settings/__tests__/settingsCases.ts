@@ -44,12 +44,17 @@ export const FULL_VALID: Record<string, unknown> = {
   compactShowUptime: false,
   showConnections: true,
   showTodayTrafficPopover: false,
+  showMerchantLinks: true,
+  nodeMerchantLinks: {
+    "node-a": { url: "https://merchant.example/cart", iconUrl: "/merchant.png" },
+  },
   trafficResetDays: { "node-a": 15 },
   hiddenNodes: ["hidden-1"],
   costIgnoredNodes: ["ignored-1"],
   costPremiums: { "node-a": { amount: 30, paidCny: 200, acquiredAt: "2025-01-01" } },
   costRateApiUrl: "https://rates.example/api",
   enableBackgroundImage: false,
+  enableMapBackground: true,
   backgroundMediaType: "video",
   backgroundImage: "https://cdn.example/day.webp",
   backgroundImageMobile: "/mobile.webp",
@@ -109,6 +114,11 @@ const LEGACY = {
   backgroundVideo: "/light.mp4|/dark.mp4",
   homeRegionOrder: [" us ", "JP", "US", "ZZ"],
   hiddenNodes: "node-a, node-b\nnode-a；node-c",
+  // 危险协议 / protocol-relative 图标必须被过滤;两项都无效的条目整体丢弃
+  nodeMerchantLinks: {
+    "node-a": { url: "javascript:alert(1)", iconUrl: "//evil.example/x.png" },
+    " node-b ": { url: "https://ok.example", iconUrl: "data:image/png;base64,AAAA" },
+  },
 };
 
 const UNKNOWN_ENUMS = {

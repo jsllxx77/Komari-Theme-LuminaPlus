@@ -16,7 +16,7 @@ import type { ThemeSettings } from "@/types/komari";
  * 这份文件锁住两件事,都是"设置项 schema 化"重构期间必须逐字节不变的:
  *
  * 1. `ResolvedThemeSettings` 的形状 —— 它是 Komari 里那份 theme_settings JSON 的消费契约。
- *    下面冻结了 52 个键的类型;派生类型只要少一个键、或把字面量联合放宽成 string,编译就失败。
+ *    下面冻结了 55 个键的类型(上游 v1.3.7 新增 3 个);派生类型只要少一个键、或把字面量联合放宽成 string,编译就失败。
  * 2. 每个键的收敛结果 —— 用定点输入跑 normalizeThemeSettings 并快照逐个键比。
  *    27 条兼容规则(默认开的开关只认 false、未知视图档回落小卡、排序方向回落自然方向……)
  *    任何一条被改坏,这里都会红。
@@ -64,12 +64,17 @@ type PersistedThemeSettings = {
   compactShowUptime: boolean;
   showConnections: boolean;
   showTodayTrafficPopover: boolean;
+  // 上游 v1.3.7 新增:商家跳转链接(默认关闭)。
+  showMerchantLinks: boolean;
+  nodeMerchantLinks: Record<string, { url: string; iconUrl: string }>;
   trafficResetDays: Record<string, number>;
   hiddenNodes: string[];
   costIgnoredNodes: string[];
   costPremiums: Record<string, { amount: number; paidCny?: number; acquiredAt?: string }>;
   costRateApiUrl: string;
   enableBackgroundImage: boolean;
+  // 上游 v1.3.7 新增:首页地图背景(默认关闭)。
+  enableMapBackground: boolean;
   backgroundMediaType: "image" | "video";
   backgroundImage: string;
   backgroundImageMobile: string;
@@ -99,7 +104,7 @@ describe("设置规格表", () => {
     expect(Object.keys(SETTINGS_SPEC).sort()).toEqual(
       Object.keys(DEFAULT_THEME_SETTINGS).sort(),
     );
-    expect(Object.keys(DEFAULT_THEME_SETTINGS)).toHaveLength(52);
+    expect(Object.keys(DEFAULT_THEME_SETTINGS)).toHaveLength(55);
   });
 
   it("空配置的收敛结果就是默认值", () => {

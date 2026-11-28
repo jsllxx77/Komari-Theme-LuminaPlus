@@ -32,8 +32,10 @@ import { LatencyBars } from "./LatencyBars";
 import { QualityBars } from "./QualityBars";
 import { CanvasStrip, mixSrgbTowardWhite, safeCanvasColor } from "./CanvasStrip";
 import { NodeTodayTrafficPopover } from "./NodeTodayTrafficPopover";
+import { MerchantLinkAction } from "./MerchantLinkAction";
 import { TrafficQuotaLabel } from "./TrafficQuotaLabel";
 import type { TrafficResetDisplay } from "@/utils/trafficReset";
+import type { NodeMerchantLink } from "@/utils/merchantLinks";
 import {
   joinTagTitle,
   nodeDetailLinkLabels,
@@ -106,6 +108,7 @@ export const NodeCard = memo(function NodeCard({
     osName,
   } = model;
   const showConnections = themeSettings.isReady && themeSettings.showConnections;
+  const showMerchantLink = themeSettings.isReady && themeSettings.showMerchantLinks;
 
   return (
     <article
@@ -116,6 +119,8 @@ export const NodeCard = memo(function NodeCard({
           node={node}
           subtitle={subtitle}
           osName={osName}
+          showMerchantLink={showMerchantLink}
+          merchantLink={themeSettings.nodeMerchantLinks[node.uuid]}
           showTodayTraffic={showTodayTraffic}
         />
 
@@ -197,11 +202,15 @@ function NodeCardHeader({
   node,
   subtitle,
   osName,
+  showMerchantLink,
+  merchantLink,
   showTodayTraffic,
 }: {
   node: NodeCardNode;
   subtitle: string;
   osName: string;
+  showMerchantLink: boolean;
+  merchantLink?: NodeMerchantLink;
   showTodayTraffic: boolean;
 }) {
   const detailLabels = nodeDetailLinkLabels(node.name, osName);
@@ -230,6 +239,12 @@ function NodeCardHeader({
         )}
       </div>
       <div className="server-card-actions">
+        {showMerchantLink && (
+          <MerchantLinkAction
+            link={merchantLink}
+            className="server-card-detail-link"
+          />
+        )}
         {showTodayTraffic && <NodeTodayTrafficPopover uuid={node.uuid} />}
         <Link
           to={`/instance/${encodeURIComponent(node.uuid)}`}
@@ -583,6 +598,49 @@ function FooterPriceChip({ renewalPrice, titled }: { renewalPrice: string; title
   );
 }
 
+const observedFooterRows = new Map<Element, () => void>();
+const fallbackFooterResizeListeners = new Set<() => void>();
+let sharedFooterResizeObserver: ResizeObserver | null = null;
+let fallbackFooterResizeListening = false;
+
+function notifyFallbackFooterResizeListeners() {
+  for (const listener of fallbackFooterResizeListeners) listener();
+}
+
+// 所有 NodeCard 共用一个 ResizeObserver，避免每张卡片各自创建 observer 实例。
+function subscribeFooterRowResize(element: HTMLElement, listener: () => void) {
+  if (typeof ResizeObserver !== "undefined") {
+    sharedFooterResizeObserver ??= new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        observedFooterRows.get(entry.target)?.();
+      }
+    });
+    observedFooterRows.set(element, listener);
+    sharedFooterResizeObserver.observe(element);
+    return () => {
+      observedFooterRows.delete(element);
+      sharedFooterResizeObserver?.unobserve(element);
+      if (observedFooterRows.size === 0) {
+        sharedFooterResizeObserver?.disconnect();
+        sharedFooterResizeObserver = null;
+      }
+    };
+  }
+
+  fallbackFooterResizeListeners.add(listener);
+  if (!fallbackFooterResizeListening) {
+    fallbackFooterResizeListening = true;
+    window.addEventListener("resize", notifyFallbackFooterResizeListeners);
+  }
+  return () => {
+    fallbackFooterResizeListeners.delete(listener);
+    if (fallbackFooterResizeListeners.size === 0 && fallbackFooterResizeListening) {
+      fallbackFooterResizeListening = false;
+      window.removeEventListener("resize", notifyFallbackFooterResizeListeners);
+    }
+  };
+}
+
 function NodeCardFooter({
   expire,
   expireColor,
@@ -640,13 +698,7 @@ function NodeCardFooter({
     updateVisibleTags();
 
     let cancelled = false;
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateVisibleTags);
-    if (observer) {
-      observer.observe(row);
-    } else {
-      window.addEventListener("resize", updateVisibleTags);
-    }
+    const unsubscribeResize = subscribeFooterRowResize(row, updateVisibleTags);
     // 字体替换会在首次绘制后改变 tag 宽度;字体就绪后重新测量一次,
     // 但若卡片在 promise resolve 前已卸载则跳过。
     document.fonts?.ready.then(() => {
@@ -655,8 +707,7 @@ function NodeCardFooter({
 
     return () => {
       cancelled = true;
-      observer?.disconnect();
-      if (!observer) window.removeEventListener("resize", updateVisibleTags);
+      unsubscribeResize();
     };
   }, [footerTags, renewalPrice]);
 

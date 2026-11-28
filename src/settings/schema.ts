@@ -15,6 +15,7 @@ import {
   type CostPremiumEntry,
 } from "@/utils/cost";
 import { normalizeHomeGroupOrder, normalizeHomeRegionOrder } from "@/utils/homeNodes";
+import { normalizeNodeMerchantLinks, type NodeMerchantLinks } from "@/utils/merchantLinks";
 import {
   HOME_SORT_NATURAL_DIRECTION,
   isHomeSortDirection,
@@ -231,6 +232,9 @@ export const SETTINGS_SPEC = {
   // 默认关闭(需手动开启):连接数是个小众指标,很多 agent 也不上报,所以只在显式启用时才显示。
   showConnections: { default: false, coerce: (value: unknown) => value === true },
   showTodayTrafficPopover: { default: true, coerce: enabledUnlessFalse },
+  // 默认关闭:只有站长显式开启后,卡片标题操作区才展示商家入口。
+  showMerchantLinks: { default: false, coerce: (value: unknown) => value === true },
+  nodeMerchantLinks: { default: {} as NodeMerchantLinks, coerce: normalizeNodeMerchantLinks },
   trafficResetDays: { default: {} as Record<string, number>, coerce: normalizeTrafficResetDays },
   hiddenNodes: { default: [] as string[], coerce: normalizeNodeIdentityList },
   costIgnoredNodes: { default: [] as string[], coerce: normalizeCostIgnoredNodes },
@@ -241,6 +245,8 @@ export const SETTINGS_SPEC = {
   costRateApiUrl: { default: DEFAULT_COST_RATE_API_URL, coerce: normalizeCostRateApiUrl },
   // 默认开:让已配置背景图的存量站点升级后行为不变;关闭 = 保留 URL 但不加载背景图。
   enableBackgroundImage: { default: true, coerce: enabledUnlessFalse },
+  // 首页地图背景默认关闭(仅桌面端生效)。
+  enableMapBackground: { default: false, coerce: (value: unknown) => value === true },
   backgroundMediaType: {
     default: "image" as BackgroundMediaType,
     coerce: normalizeBackgroundMediaType,
