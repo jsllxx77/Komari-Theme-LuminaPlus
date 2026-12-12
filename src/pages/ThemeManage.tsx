@@ -2314,7 +2314,7 @@ export function ThemeManage() {
 
       <InstancePanel
         title="流量重置日"
-        description="按服务器设置每月重置日，未自定义的服务器继续按账单到期日推算。"
+        description="服务端管理的节点自动显示实际周期。跟随 Agent 的节点可在此设置备用提示，默认按账单到期日推算。"
       >
         <TrafficResetConfigControl
           clients={sortedClients}

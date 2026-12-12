@@ -99,6 +99,8 @@ export interface NodeMetrics {
   netDown: number;
   trafficUp: number;
   trafficDown: number;
+  trafficCycleMode?: "agent" | "monthly" | "fixed_days" | "manual";
+  trafficCycleEnd?: number;
   uptime: number;
   load1: number;
   load5: number;

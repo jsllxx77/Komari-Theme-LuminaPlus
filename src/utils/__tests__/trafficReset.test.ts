@@ -82,6 +82,20 @@ describe("monthly traffic reset from expiry day", () => {
   });
 });
 
+describe("server accounting", () => {
+  const end = Date.parse("2027-01-01T00:00:00+08:00");
+  const now = Date.parse("2026-12-31T15:15:00Z");
+  it.each(["monthly", "fixed_days"] as const)("uses the actual %s boundary even on long-term nodes", (mode) => {
+    expect(getTrafficResetDisplay(null, now, 12, mode, end)?.label).toBe("45分钟后重置");
+    expect(getTrafficResetDisplay(null, now, 12, mode)).toBeNull();
+    expect(getTrafficResetDisplay(null, end, 12, mode, end)).toBeNull();
+  });
+  it("suppresses manual timers and retains legacy Agent hints", () => {
+    expect(getTrafficResetDisplay(null, now, 12, "manual", end)).toBeNull();
+    expect(getTrafficResetDisplay(null, now, 12, "agent")?.day).toBe(12);
+  });
+});
+
 describe("normalizeTrafficResetDays", () => {
   it("accepts only integer days and keeps stable UUID ordering without mutating input", () => {
     const input = { z: 31, a: 1, blank: "", string: "15", zero: 0, negative: -1, fraction: 1.5, big: 32, inf: Infinity, nan: NaN, bool: true, " ": 15 };

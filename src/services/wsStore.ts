@@ -267,6 +267,8 @@ function shallowEqualMetrics(a: NodeMetrics, b: NodeMetrics) {
     a.netDown === b.netDown &&
     a.trafficUp === b.trafficUp &&
     a.trafficDown === b.trafficDown &&
+    a.trafficCycleMode === b.trafficCycleMode &&
+    a.trafficCycleEnd === b.trafficCycleEnd &&
     a.uptime === b.uptime &&
     a.load1 === b.load1 &&
     a.load5 === b.load5 &&
@@ -667,11 +669,28 @@ export function resolveLatestNodeMetrics(
   const online = resolveOnline(rawRecord);
   const realtime = normalizeRealtime(rawRecord, meta, prev);
 
-  if (!online) {
-    return clearOfflineLiveMetrics(prev, meta, realtime);
+  if (online && !realtime) return { ...prev, online: true };
+  const next = online && realtime
+    ? mergeRealtime(prev, realtime, true)
+    : clearOfflineLiveMetrics(prev, meta, realtime);
+  const payload = asRecord(rawRecord);
+  const mode = payload.traffic_cycle_mode;
+  if (mode === "monthly" || mode === "fixed_days" || mode === "manual") {
+    next.trafficCycleMode = mode;
+    const end = payload.traffic_cycle_end;
+    if (mode !== "manual" && (typeof end === "string" || typeof end === "number")) {
+      next.trafficCycleEnd = parseTimestampMs(end) ?? undefined;
+    }
+    // 服务端结算、校准后零是有效值。缺字段和旧版 Agent 的零仍按原逻辑处理。
+    if (payload.net_total_up === 0) next.trafficUp = 0;
+    if (payload.net_total_down === 0) next.trafficDown = 0;
+  } else if (mode === "agent") {
+    next.trafficCycleMode = mode;
+  } else if (!realtime) {
+    next.trafficCycleMode = prev.trafficCycleMode;
+    next.trafficCycleEnd = prev.trafficCycleEnd;
   }
-
-  return realtime ? mergeRealtime(prev, realtime, true) : { ...prev, online: true };
+  return next;
 }
 
 function applyLatestStatus(records: Record<string, unknown>) {

@@ -90,7 +90,7 @@ export function TrafficResetConfigPanel({
             <CalendarDays size={18} />流量重置日
           </h2>
           <p id="traffic-reset-description" className="mt-2 text-[12px] text-[var(--text-secondary)]">
-            此设置用于首页流量重置日期提示，请与服务器 Agent 的实际重置日保持一致。
+            仅用于跟随 Agent 或旧版服务端的首页提示。服务端接管流量后，首页以实际周期为准，手动模式不显示倒计时。
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
             已自定义 {customCount} 台，其余跟随账单日（到期日的每月几号）。不足该日取月末。
@@ -154,7 +154,7 @@ export function TrafficResetConfigPanel({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
           <div className="traffic-reset-row traffic-reset-columns text-[11px] text-[var(--text-tertiary)]" aria-hidden="true">
-            <span /><span>服务器</span><span>重置日设置</span><span>当前生效规则</span><span>下次重置</span>
+            <span /><span>服务器</span><span>重置日设置</span><span>备用提示规则</span><span>提示预览</span>
           </div>
           <ul aria-label="服务器重置日配置">
             {filtered.map((client) => {

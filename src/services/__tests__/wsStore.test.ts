@@ -128,6 +128,25 @@ describe("resolveLatestNodeMetrics", () => {
     updated_at: reportedAtIso,
   });
 
+  it.each([true, false])("accepts explicit server resets and preserves missing counters (online=%s)", (online) => {
+    const end = "2027-01-01T00:00:00+08:00";
+    const reset = resolveLatestNodeMetrics(onlineMetrics, baseMeta, {
+      online, traffic_cycle_mode: "monthly", traffic_cycle_end: end, net_total_up: 0,
+    });
+    expect(reset).toMatchObject({
+      trafficUp: 0, trafficDown: onlineMetrics.trafficDown,
+      trafficCycleMode: "monthly", trafficCycleEnd: Date.parse(end),
+    });
+    const missing = resolveLatestNodeMetrics(reset, baseMeta, undefined);
+    expect(missing.trafficCycleEnd).toBe(Date.parse(end));
+    const manual = resolveLatestNodeMetrics(missing, baseMeta, {
+      online, traffic_cycle_mode: "manual", net_total_down: 0,
+    });
+    expect(manual.trafficDown).toBe(0);
+    expect(manual.trafficCycleEnd).toBeUndefined();
+    expect(resolveLatestNodeMetrics(reset, baseMeta, { online, traffic_cycle_mode: "agent" }).trafficCycleEnd).toBeUndefined();
+  });
+
   it("clears all live runtime metrics when backend returns an offline cached flat snapshot", () => {
     const offlineAtIso = "2026-11-26T02:05:00.000Z";
     const offline = resolveLatestNodeMetrics(onlineMetrics, baseMeta, {

@@ -1,4 +1,5 @@
 import { formatLocalDateKey, LONG_TERM_EXPIRE_DAYS, resolveExpireTimestamp } from "@/utils/format";
+import type { NodeMetrics } from "@/types/komari";
 
 export interface TrafficResetDisplay {
   label: string;
@@ -31,8 +32,26 @@ export function getTrafficResetDisplay(
   expiredAt: string | number | null | undefined,
   now: number,
   customDay?: number,
+  mode?: NodeMetrics["trafficCycleMode"],
+  cycleEnd?: number,
 ): TrafficResetDisplay | null {
   if (!Number.isFinite(now)) return null;
+  if (mode === "manual") return null;
+  if (mode === "monthly" || mode === "fixed_days") {
+    // 服务端提供绝对时刻。倒计时不随浏览器时区变化，悬浮提示显示本地时间。
+    if (!cycleEnd || !Number.isFinite(cycleEnd) || cycleEnd <= now) return null;
+    const end = new Date(cycleEnd);
+    if (!Number.isFinite(end.getTime())) return null;
+    const minutes = Math.ceil((cycleEnd - now) / 60_000);
+    const remaining = minutes >= 1440 ? `${Math.floor(minutes / 1440)}天`
+      : minutes >= 60 ? `${Math.floor(minutes / 60)}小时` : `${minutes}分钟`;
+    return {
+      day: end.getDate(),
+      date: formatLocalDateKey(end),
+      label: `${remaining}后重置`,
+      title: `服务端下次重置：${end.toLocaleString("zh-CN", { timeZoneName: "short" })}`,
+    };
+  }
   const custom = isResetDay(customDay);
   let day: number;
   if (custom) {

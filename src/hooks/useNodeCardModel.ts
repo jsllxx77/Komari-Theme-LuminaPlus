@@ -85,6 +85,9 @@ export function useNodeCardModel(
     [homepagePingBindings, multiPingActive, uuid],
   );
   const now = useHourlyClock();
+  const cycleMode = metrics?.trafficCycleMode;
+  const cycleEnd = metrics?.trafficCycleEnd;
+  const cycleNow = useMinuteClock(cycleEnd != null);
   const ping = useFakePingFallback(
     uuid,
     realPing,
@@ -178,12 +181,14 @@ export function useNodeCardModel(
       subtitle: joinDisplayParts(subtitleParts),
       expire: formatExpireDays(meta.expired_at, now),
       expireColor: getExpireTextColor(meta.expired_at, now),
-      trafficReset: getTrafficResetDisplay(meta.expired_at, now, trafficResetDays[uuid]),
+      trafficReset: getTrafficResetDisplay(
+        meta.expired_at, cycleEnd != null ? cycleNow : now, trafficResetDays[uuid], cycleMode, cycleEnd,
+      ),
       renewalPrice: formatRenewalPrice(meta),
       osName: resolveOsInfo(meta.os).name,
       loadBaseline: meta.cpu_cores > 0 ? meta.cpu_cores : 4,
     };
-  }, [meta, now, showCardGroup, trafficResetDays, uuid]);
+  }, [meta, now, showCardGroup, trafficResetDays, uuid, cycleMode, cycleEnd, cycleNow]);
 
   // ping 派生的颜色只在 ping item 变化时才变。
   const pingModel = useMemo(
